@@ -1,0 +1,12 @@
+comments:
+  UndocumentedPublicClass:
+    active: true
+  UndocumentedPublicFunction:
+    active: true
+  UndocumentedPublicProperty:
+    active: true
+
+style:
+  MaxLineLength:
+    active: true
+    maxLineLength: 80
