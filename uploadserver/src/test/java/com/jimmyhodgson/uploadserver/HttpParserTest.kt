@@ -1,5 +1,7 @@
 package com.jimmyhodgson.uploadserver
 
+import java.io.FilterInputStream
+import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -195,6 +197,38 @@ class HttpParserTest {
 
         assertThrows(BadRequest::class.java) {
             parse("GET / HTTP/1.1\r\n$headers\r\n")
+        }
+    }
+
+    @Test
+    fun timesOutWhenDeadlineHasPassed() {
+        val input = "GET / HTTP/1.1\r\n\r\n".byteInputStream()
+
+        assertThrows(SocketTimeoutException::class.java) {
+            readRequestHead(input, System.nanoTime() - 1)
+        }
+    }
+
+    @Test
+    fun timesOutOnSlowClient() {
+        val bytes = "GET / HTTP/1.1\r\n\r\n".byteInputStream()
+        val slow = object : FilterInputStream(bytes) {
+            override fun read(): Int {
+                Thread.sleep(10)
+                return super.read()
+            }
+        }
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(50)
+
+        assertThrows(SocketTimeoutException::class.java) {
+            readRequestHead(slow, deadline)
+        }
+    }
+
+    @Test
+    fun rejectsTruncatedRequest() {
+        assertThrows(BadRequest::class.java) {
+            parse("GET / HTTP/1.1\r\n\r")
         }
     }
 }
