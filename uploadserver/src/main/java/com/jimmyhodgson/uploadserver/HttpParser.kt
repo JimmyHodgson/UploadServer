@@ -15,6 +15,9 @@ private const val MAX_HEADERS = 50
 private const val REQUEST_LINE_PARTS = 3
 private val SUPPORTED_HTTP_VERSIONS = setOf("HTTP/1.0", "HTTP/1.1")
 private val HEADER_NAME_REGEX = Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+")
+private val TRANSFER_ENCODING_HEADER = "transfer-encoding"
+private val CONTENT_LENGTH_HEADER = "content-length"
+private val DIGITS = '0'..'9'
 
 /**
  * The three parts of an HTTP request line, as sent by the client.
@@ -37,6 +40,7 @@ internal data class RequestLine(
  */
 internal data class RequestHead(
     val requestLine: RequestLine,
+    val contentLength: Long?,
     val headers: Map<String, String>
 )
 
@@ -68,7 +72,21 @@ internal fun readRequestHead(
 
     val headers = input.readHeaders()
 
-    return RequestHead(requestLine, headers)
+    if (TRANSFER_ENCODING_HEADER in headers) {
+        throw BadRequest("transfer-encoding is not supported")
+    }
+
+    val contentLength = parseContentLength(headers)
+
+    return RequestHead(requestLine, contentLength, headers)
+}
+
+private fun parseContentLength(headers: Map<String, String>): Long? {
+    val value = headers[CONTENT_LENGTH_HEADER] ?: return null
+    return value
+        .takeIf { text -> text.all { it in DIGITS } }
+        ?.toLongOrNull()
+        ?: throw BadRequest("invalid content-length")
 }
 
 private fun InputStream.readHeaders(): Map<String, String> {

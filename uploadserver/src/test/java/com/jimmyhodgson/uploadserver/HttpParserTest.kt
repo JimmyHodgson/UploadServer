@@ -2,6 +2,7 @@ package com.jimmyhodgson.uploadserver
 
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -10,6 +11,9 @@ class HttpParserTest {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1)
         return readRequestHead(request.byteInputStream(), deadline)
     }
+
+    private fun parseLength(value: String) =
+        parse("PUT /a HTTP/1.1\r\nContent-Length: $value\r\n\r\n")
 
     @Test
     fun parsesRequestLine() {
@@ -104,6 +108,49 @@ class HttpParserTest {
     fun rejectsSpaceBeforeColon() {
         assertThrows(BadRequest::class.java) {
             parse("GET / HTTP/1.1\r\nHost : a\r\n\r\n")
+        }
+    }
+
+    @Test
+    fun rejectsTransferEncoding() {
+        assertThrows(BadRequest::class.java) {
+            parse(
+                "PUT /files/a HTTP/1.1\r\n" +
+                    "Transfer-Encoding: chunked\r\n\r\n"
+            )
+        }
+    }
+
+    @Test
+    fun parsesContentLength() {
+        val head = parse("PUT /a HTTP/1.1\r\nContent-Length: 5\r\n\r\n")
+
+        assertEquals(5L, head.contentLength)
+    }
+
+    @Test
+    fun rejectsNegativeContentLength() {
+        assertThrows(BadRequest::class.java) {
+            parse("PUT /a HTTP/1.1\r\nContent-Length: -1\r\n\r\n")
+        }
+    }
+
+    @Test
+    fun contentLengthIsNullWhenAbsent() {
+        val head = parse("GET / HTTP/1.1\r\n\r\n")
+
+        assertNull(head.contentLength)
+    }
+
+    @Test
+    fun acceptsZeroContentLength() {
+        assertEquals(0L, parseLength("0").contentLength)
+    }
+
+    @Test
+    fun rejectsInvalidContentLength() {
+        listOf("banana", "+5", "", "99999999999999999999").forEach {
+            assertThrows(it, BadRequest::class.java) { parseLength(it) }
         }
     }
 }
