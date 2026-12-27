@@ -1,12 +1,29 @@
 comments:
   UndocumentedPublicClass:
     active: true
+    excludes: ['**/test/**', '**/androidTest/**']
   UndocumentedPublicFunction:
     active: true
+    excludes: ['**/test/**', '**/androidTest/**']
   UndocumentedPublicProperty:
     active: true
+    excludes: ['**/test/**', '**/androidTest/**']
 
 style:
   MaxLineLength:
     active: true
     maxLineLength: 80
+
+  MagicNumber:
+    active: true
+    excludes: [ '**/test/**', '**/androidTest/**' ]
+
+  ThrowsCount:
+    active: true
+    max: 2
+    excludeGuardClauses: false
+
+complexity:
+  StringLiteralDuplication:
+    active: true
+    excludes: [ '**/test/**', '**/androidTest/**' ]

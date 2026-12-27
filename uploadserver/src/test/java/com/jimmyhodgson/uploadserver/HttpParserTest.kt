@@ -1,0 +1,95 @@
+package com.jimmyhodgson.uploadserver
+
+import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class HttpParserTest {
+    private fun parse(request: String): RequestHead {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1)
+        return readRequestHead(request.byteInputStream(), deadline)
+    }
+
+    @Test
+    fun parsesRequestLine() {
+        val head = parse("GET / HTTP/1.1\r\n\r\n")
+
+        assertEquals("GET", head.requestLine.method)
+        assertEquals("/", head.requestLine.target)
+    }
+
+    @Test
+    fun storesHeaderNamesInLowercase() {
+        val head = parse("GET / HTTP/1.1\r\nHost: tv\r\n\r\n")
+
+        assertEquals("tv", head.headers["host"])
+    }
+
+    @Test
+    fun rejectsBareLineFeed() {
+        assertThrows(BadRequest::class.java) {
+            parse("GET / HTTP/1.1\n\n")
+        }
+    }
+
+    @Test
+    fun rejectsCarriageReturnInsideLine() {
+        assertThrows(BadRequest::class.java) {
+            parse("GET / HTTP/1.1\r\nHost: a\rb\r\n\r\n")
+        }
+    }
+
+    @Test
+    fun rejectsNulCharacter() {
+        assertThrows(BadRequest::class.java) {
+            parse("GET / HTTP/1.1\r\nHost: a\u0000b\r\n\r\n")
+        }
+    }
+
+    @Test
+    fun rejectsOversizedLine() {
+        val path = "a".repeat(10_000)
+
+        assertThrows(BadRequest::class.java) {
+            parse("GET /$path HTTP/1.1\r\n\r\n")
+        }
+    }
+
+    @Test
+    fun rejectsTooManyHeaders() {
+        val headers = (1..51).joinToString("") { "X-$it: a\r\n" }
+
+        assertThrows(BadRequest::class.java) {
+            parse("GET / HTTP/1.1\r\n$headers\r\n")
+        }
+    }
+
+    @Test
+    fun rejectsDuplicateHeader() {
+        assertThrows(BadRequest::class.java) {
+            parse("GET / HTTP/1.1\r\nHost: a\r\nhost: b\r\n\r\n")
+        }
+    }
+
+    @Test
+    fun rejectsRequestLineWithoutTarget() {
+        assertThrows(BadRequest::class.java) {
+            parse("GET\r\n\r\n")
+        }
+    }
+
+    @Test
+    fun rejectsRequestLineWithoutVersion() {
+        assertThrows(BadRequest::class.java) {
+            parse("GET /\r\n\r\n")
+        }
+    }
+
+    @Test
+    fun rejectsUnsupportedVersion() {
+        assertThrows(BadRequest::class.java) {
+            parse("GET / HTTP/2.0\r\n\r\n")
+        }
+    }
+}

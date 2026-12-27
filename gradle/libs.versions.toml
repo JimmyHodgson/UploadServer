@@ -6,7 +6,7 @@ junitVersion = "1.1.5"
 espressoCore = "3.5.1"
 appcompat = "1.6.1"
 material = "1.10.0"
-ktlintGradle = "14.0.1"
+ktlintGradle = "15.0.1"
 detekt = "2.0.0-alpha.8"
 dokka = "2.2.0"
 

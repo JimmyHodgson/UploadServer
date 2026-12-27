@@ -22,6 +22,10 @@ android {
     }
 }
 
+ktlint {
+    version.set("2.0.0")
+}
+
 dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.core.ktx)
