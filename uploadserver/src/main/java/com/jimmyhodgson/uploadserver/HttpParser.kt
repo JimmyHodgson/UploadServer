@@ -14,6 +14,7 @@ private const val MAX_LINE_LENGTH = 8192
 private const val MAX_HEADERS = 50
 private const val REQUEST_LINE_PARTS = 3
 private val SUPPORTED_HTTP_VERSIONS = setOf("HTTP/1.0", "HTTP/1.1")
+private val HEADER_NAME_REGEX = Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+")
 
 /**
  * The three parts of an HTTP request line, as sent by the client.
@@ -79,16 +80,21 @@ private fun InputStream.readHeaders(): Map<String, String> {
         throw BadRequest("too many headers in request")
     }
 
-    val headers = lines.associate { line ->
-        val name = line.substringBefore(COLON).lowercase()
-        name to line.substringAfter(COLON).trim()
-    }
+    val headers = lines.associate { line -> parseHeader(line) }
 
     if (lines.size > headers.size) {
         throw BadRequest("request contains duplicate headers")
     }
 
     return headers
+}
+
+private fun parseHeader(line: String): Pair<String, String> {
+    val name = line.substringBefore(COLON)
+    if (COLON !in line || !HEADER_NAME_REGEX.matches(name)) {
+        throw BadRequest("header line is not valid")
+    }
+    return name.lowercase() to line.substringAfter(COLON).trim()
 }
 
 private fun InputStream.readCrlfLine(): String {

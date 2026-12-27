@@ -92,4 +92,18 @@ class HttpParserTest {
             parse("GET / HTTP/2.0\r\n\r\n")
         }
     }
+
+    @Test
+    fun rejectsHeaderWithoutColon() {
+        assertThrows(BadRequest::class.java) {
+            parse("GET / HTTP/1.1\r\nHost\r\n\r\n")
+        }
+    }
+
+    @Test
+    fun rejectsSpaceBeforeColon() {
+        assertThrows(BadRequest::class.java) {
+            parse("GET / HTTP/1.1\r\nHost : a\r\n\r\n")
+        }
+    }
 }
