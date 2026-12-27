@@ -153,4 +153,18 @@ class HttpParserTest {
             assertThrows(it, BadRequest::class.java) { parseLength(it) }
         }
     }
+
+    @Test
+    fun rejectsPutWithoutContentLength() {
+        assertThrows(BadRequest::class.java) {
+            parse("PUT /files/a HTTP/1.1\r\n\r\n")
+        }
+    }
+
+    @Test
+    fun rejectsPostWithoutContentLength() {
+        assertThrows(BadRequest::class.java) {
+            parse("POST /pin HTTP/1.1\r\n\r\n")
+        }
+    }
 }

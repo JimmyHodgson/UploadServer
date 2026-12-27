@@ -14,6 +14,7 @@ private const val MAX_LINE_LENGTH = 8192
 private const val MAX_HEADERS = 50
 private const val REQUEST_LINE_PARTS = 3
 private val SUPPORTED_HTTP_VERSIONS = setOf("HTTP/1.0", "HTTP/1.1")
+private val METHODS_WITH_BODY = setOf("PUT", "POST")
 private val HEADER_NAME_REGEX = Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+")
 private val TRANSFER_ENCODING_HEADER = "transfer-encoding"
 private val CONTENT_LENGTH_HEADER = "content-length"
@@ -66,19 +67,29 @@ internal fun readRequestHead(
 ): RequestHead {
     val requestLine = parseRequestLine(input.readCrlfLine())
 
-    if (requestLine.version !in SUPPORTED_HTTP_VERSIONS) {
-        throw BadRequest("unsupported HTTP version")
-    }
-
     val headers = input.readHeaders()
-
-    if (TRANSFER_ENCODING_HEADER in headers) {
-        throw BadRequest("transfer-encoding is not supported")
-    }
 
     val contentLength = parseContentLength(headers)
 
-    return RequestHead(requestLine, contentLength, headers)
+    val requestHead = RequestHead(requestLine, contentLength, headers)
+    validateRequest(requestHead)
+    return requestHead
+}
+
+private fun validateRequest(head: RequestHead) {
+    val (method, _, version) = head.requestLine
+    val problem = when {
+        version !in SUPPORTED_HTTP_VERSIONS -> "unsupported HTTP version"
+
+        TRANSFER_ENCODING_HEADER in head.headers ->
+            "transfer-encoding is not supported"
+
+        method in METHODS_WITH_BODY && head.contentLength == null ->
+            "content-length is required"
+
+        else -> null
+    }
+    if (problem != null) throw BadRequest(problem)
 }
 
 private fun parseContentLength(headers: Map<String, String>): Long? {
