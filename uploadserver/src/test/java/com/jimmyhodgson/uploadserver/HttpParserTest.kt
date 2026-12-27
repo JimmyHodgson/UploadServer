@@ -15,6 +15,12 @@ class HttpParserTest {
     private fun parseLength(value: String) =
         parse("PUT /a HTTP/1.1\r\nContent-Length: $value\r\n\r\n")
 
+    private fun assertRejected(requestLine: String) {
+        assertThrows(requestLine, BadRequest::class.java) {
+            parse("$requestLine\r\n\r\n")
+        }
+    }
+
     @Test
     fun parsesRequestLine() {
         val head = parse("GET / HTTP/1.1\r\n\r\n")
@@ -165,6 +171,30 @@ class HttpParserTest {
     fun rejectsPostWithoutContentLength() {
         assertThrows(BadRequest::class.java) {
             parse("POST /pin HTTP/1.1\r\n\r\n")
+        }
+    }
+
+    @Test
+    fun rejectsInvalidMethod() {
+        assertRejected("G(T / HTTP/1.1")
+        assertRejected(" / HTTP/1.1")
+    }
+
+    @Test
+    fun rejectsInvalidTarget() {
+        assertRejected("GET files HTTP/1.1")
+        assertRejected("GET http://a/ HTTP/1.1")
+        assertRejected("GET  HTTP/1.1")
+        assertRejected("GET /a\tb HTTP/1.1")
+    }
+
+    @Test
+    fun rejectsOversizedHeaderSection() {
+        val value = "a".repeat(6000)
+        val headers = (1..3).joinToString("") { "X-$it: $value\r\n" }
+
+        assertThrows(BadRequest::class.java) {
+            parse("GET / HTTP/1.1\r\n$headers\r\n")
         }
     }
 }
