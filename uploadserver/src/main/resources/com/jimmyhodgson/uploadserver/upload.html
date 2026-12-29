@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Upload files</title>
+    <style>
+        body { font-family: sans-serif; margin: 2rem auto; max-width: 30rem;
+            padding: 0 1rem; }
+        input, button { font-size: 1.1rem; margin: .5rem 0; }
+    </style>
+</head>
+<body>
+<h1>Upload files</h1>
+<form id="login">
+    <input id="pin" inputmode="numeric" maxlength="6" placeholder="PIN">
+    <button>Continue</button>
+</form>
+<input id="files" type="file" multiple hidden>
+<ul id="list"></ul>
+<p id="message"></p>
+<script>
+    const byId = (id) => document.getElementById(id);
+    const errors = {
+        401: "Wrong PIN",
+        413: "File is too large",
+        415: "File type not allowed",
+        429: "Too many attempts. Reopen the upload screen.",
+        507: "Not enough space",
+    };
+    const describe = (status) => errors[status] || "Upload failed";
+    let token = "";
+
+    function send(method, url, body, onProgress) {
+        return new Promise((resolve) => {
+            const request = new XMLHttpRequest();
+            request.open(method, url);
+            request.setRequestHeader("X-Session-Token", token);
+            if (onProgress) request.upload.onprogress = onProgress;
+            request.onloadend = () => resolve(request);
+            request.send(body);
+        });
+    }
+
+    byId("login").onsubmit = async (event) => {
+        event.preventDefault();
+        const reply = await send("POST", "/pin", byId("pin").value);
+        const accepted = reply.status === 200;
+        byId("message").textContent = accepted ? "" : describe(reply.status);
+        if (!accepted) return;
+        token = reply.responseText;
+        byId("login").hidden = true;
+        byId("files").hidden = false;
+    };
+
+    byId("files").onchange = async (event) => {
+        for (const file of event.target.files) {
+            const item = byId("list").appendChild(document.createElement("li"));
+            const show = (text) => { item.textContent = `${file.name}: ${text}`; };
+            show("waiting");
+            const url = "/files/" + encodeURIComponent(file.name);
+            const reply = await send("PUT", url, file, (progress) => {
+                show(Math.round(100 * progress.loaded / progress.total) + "%");
+            });
+            show(reply.status === 200 ? "done" : describe(reply.status));
+        }
+        event.target.value = "";
+    };
+</script>
+</body>
+</html>

@@ -107,13 +107,31 @@ internal class HttpServer(
 
     private fun serve(client: Socket) {
         try {
-            client.use {
-                it.soTimeout = READ_TIMEOUT_MILLIS
-                respondTo(it.getInputStream()).writeTo(it.getOutputStream())
-            }
+            client.use(::exchange)
         } catch (e: IOException) {
             onError(e)
         }
+    }
+
+    private fun exchange(client: Socket) {
+        client.soTimeout = READ_TIMEOUT_MILLIS
+        val input = client.getInputStream()
+        var body: BodyStream? = null
+        val response = try {
+            val deadline = System.nanoTime() + HEADER_TIMEOUT_NANOS
+            val head = readRequestHead(input, deadline)
+            val stream = BodyStream(input, head.contentLength ?: 0L)
+            body = stream
+            handler(head, stream)
+        } catch (e: BadRequest) {
+            onError(e)
+            HttpResponse(HttpStatus.BAD_REQUEST)
+        } catch (e: SocketTimeoutException) {
+            onError(e)
+            HttpResponse(HttpStatus.REQUEST_TIMEOUT)
+        }
+        response.writeTo(client.getOutputStream())
+        body?.discardRest()
     }
 
     private fun respondTo(input: InputStream): HttpResponse = try {

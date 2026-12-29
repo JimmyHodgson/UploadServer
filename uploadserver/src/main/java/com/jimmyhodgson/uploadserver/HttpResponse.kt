@@ -14,14 +14,15 @@ private const val PLAIN_TEXT = "text/plain; charset=utf-8"
  * @property line status code and reason phrase, as sent to the client
  */
 internal enum class HttpStatus(val line: String) {
-    /** The request succeeded. */
     OK("200 OK"),
-
-    /** The request was malformed or not supported. */
     BAD_REQUEST("400 Bad Request"),
-
-    /** The client took too long to send the request. */
-    REQUEST_TIMEOUT("408 Request Timeout")
+    UNAUTHORIZED("401 Unauthorized"),
+    NOT_FOUND("404 Not Found"),
+    REQUEST_TIMEOUT("408 Request Timeout"),
+    CONTENT_TOO_LARGE("413 Content Too Large"),
+    UNSUPPORTED_MEDIA_TYPE("415 Unsupported Media Type"),
+    TOO_MANY_REQUESTS("429 Too Many Requests"),
+    INSUFFICIENT_STORAGE("507 Insufficient Storage")
 }
 
 /**

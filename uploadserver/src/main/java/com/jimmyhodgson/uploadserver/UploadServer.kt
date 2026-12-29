@@ -2,58 +2,71 @@ package com.jimmyhodgson.uploadserver
 
 import android.util.Log
 import java.io.IOException
+import java.net.BindException
+import javax.net.ServerSocketFactory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Tag for log messages. */
 private const val LOG_TAG = "UploadServer"
+private const val ANY_PORT = 0
+private const val EVENT_BUFFER = 256
+private const val PAGE_RESOURCE =
+    "/com/jimmyhodgson/uploadserver/upload.html"
 
 /**
- * Where a running server can be reached.
+ * HTTPS upload server on the local network.
  *
- * @property url address to open in a browser
- * @property certificateFingerprint SHA-256 to compare with the browser's
+ * @param config where and what to accept
  */
-public data class UploadSession(
-    val url: String,
-    val certificateFingerprint: String
-)
-
-/**
- * HTTPS server on the local network.
- *
- * @param port port to listen on
- */
-public class UploadServer(private val port: Int = DEFAULT_PORT) {
+public class UploadServer(private val config: UploadConfig) {
     private val mutex = Mutex()
     private var server: HttpServer? = null
+    private val mutableEvents = MutableSharedFlow<UploadEvent>(
+        extraBufferCapacity = EVENT_BUFFER,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+
+    /** Upload activity. Collect before [start] to see everything. */
+    public val events: Flow<UploadEvent> = mutableEvents.asSharedFlow()
 
     /**
-     * Starts the server.
+     * Starts the server with a new PIN.
      *
      * @return where the server can be reached
-     * @throws IOException if there is no network or the port is taken
+     * @throws IOException if there is no network or storage
      * @throws java.security.GeneralSecurityException if TLS setup fails
      * @throws IllegalStateException if the server is already running
      */
     public suspend fun start(): UploadSession = mutex.withLock {
         withContext(Dispatchers.IO) {
             check(server == null) { "server already running" }
+            config.destination.mkdirs()
+            if (!config.destination.isDirectory) {
+                throw IOException("cannot create upload directory")
+            }
             val identity = loadTlsIdentity()
             val host = findLocalAddress()
-            val http = HttpServer(
-                identity.sslContext.serverSocketFactory,
-                ::logError,
-                port
-            ) { _, _ ->
-                HttpResponse(HttpStatus.OK, "Hello from the TV".toByteArray())
+            val auth = PinAuth()
+            val router = UploadRouter(config, auth, loadPage()) {
+                mutableEvents.tryEmit(it)
             }
-            http.start()
+            val factory = identity.sslContext.serverSocketFactory
+            val http = try {
+                startHttpServer(factory, config.port, router)
+            } catch (e: BindException) {
+                logError(e)
+                startHttpServer(factory, ANY_PORT, router)
+            }
             server = http
             UploadSession(
                 "https://$host:${http.port}/",
+                auth.pin,
                 identity.fingerprint
             )
         }
@@ -66,12 +79,19 @@ public class UploadServer(private val port: Int = DEFAULT_PORT) {
             server = null
         }
     }
+}
 
-    /** Values shared by all servers. */
-    public companion object {
-        /** Port used when none is given. */
-        public const val DEFAULT_PORT: Int = 9443
-    }
+private fun startHttpServer(
+    factory: ServerSocketFactory,
+    port: Int,
+    router: UploadRouter
+): HttpServer =
+    HttpServer(factory, ::logError, port, router::handle).apply { start() }
+
+private fun loadPage(): ByteArray {
+    val stream = UploadServer::class.java.getResourceAsStream(PAGE_RESOURCE)
+    return checkNotNull(stream) { "upload page missing" }
+        .use { it.readBytes() }
 }
 
 private fun logError(error: IOException) {

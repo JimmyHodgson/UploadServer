@@ -39,10 +39,7 @@ private const val VALIDITY_DAYS = 800L
  * @property sslContext context that presents the server certificate
  * @property fingerprint SHA-256 of the certificate, as colon separated hex
  */
-internal class TlsIdentity(
-    val sslContext: SSLContext,
-    val fingerprint: String
-)
+internal class TlsIdentity(val sslContext: SSLContext, val fingerprint: String)
 
 /**
  * Loads the server identity, creating the key on first use.
@@ -69,21 +66,22 @@ internal fun loadTlsIdentity(): TlsIdentity {
 /** Creates a self-signed certificate and its key in the key store. */
 private fun generateKey() {
     val now = System.currentTimeMillis()
-    val spec = KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_SIGN)
-        .setAlgorithmParameterSpec(ECGenParameterSpec(CURVE))
-        .setDigests(
-            KeyProperties.DIGEST_NONE,
-            KeyProperties.DIGEST_SHA256,
-            KeyProperties.DIGEST_SHA384,
-            KeyProperties.DIGEST_SHA512
-        )
-        .setCertificateSubject(X500Principal(SUBJECT))
-        .setCertificateSerialNumber(BigInteger.ONE)
-        .setCertificateNotBefore(Date(now))
-        .setCertificateNotAfter(
-            Date(now + TimeUnit.DAYS.toMillis(VALIDITY_DAYS))
-        )
-        .build()
+    val spec =
+        KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_SIGN)
+            .setAlgorithmParameterSpec(ECGenParameterSpec(CURVE))
+            .setDigests(
+                KeyProperties.DIGEST_NONE,
+                KeyProperties.DIGEST_SHA256,
+                KeyProperties.DIGEST_SHA384,
+                KeyProperties.DIGEST_SHA512
+            )
+            .setCertificateSubject(X500Principal(SUBJECT))
+            .setCertificateSerialNumber(BigInteger.ONE)
+            .setCertificateNotBefore(Date(now))
+            .setCertificateNotAfter(
+                Date(now + TimeUnit.DAYS.toMillis(VALIDITY_DAYS))
+            )
+            .build()
     KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, KEY_STORE)
         .apply { initialize(spec) }
         .generateKeyPair()

@@ -1,0 +1,70 @@
+package com.jimmyhodgson.uploadserver
+
+import java.io.File
+
+/**
+ * How uploads are received.
+ *
+ * @property destination directory that uploaded files are saved in
+ * @property port preferred port, another is picked if it is taken
+ * @property maxFileBytes largest accepted file, or `null` for no limit
+ * @property allowedExtensions accepted extensions without dots, or `null`
+ * to accept any file
+ */
+public data class UploadConfig(
+    val destination: File,
+    val port: Int = DEFAULT_PORT,
+    val maxFileBytes: Long? = null,
+    val allowedExtensions: Set<String>? = null
+) {
+    /** Default values. */
+    public companion object {
+        /** Port used when none is given. */
+        public const val DEFAULT_PORT: Int = 9443
+    }
+}
+
+/**
+ * Where a running server can be reached.
+ *
+ * @property url address to open in a browser
+ * @property pin code the user types into the page
+ * @property certificateFingerprint SHA-256 to compare with the browser's
+ */
+public data class UploadSession(
+    val url: String,
+    val pin: String,
+    val certificateFingerprint: String
+)
+
+/** Something that happened to an upload. */
+public sealed interface UploadEvent {
+    /**
+     * Part of a file has arrived.
+     *
+     * @property fileName name the client gave the file
+     * @property receivedBytes bytes received so far
+     * @property totalBytes size of the file
+     */
+    public data class Progress(
+        val fileName: String,
+        val receivedBytes: Long,
+        val totalBytes: Long
+    ) : UploadEvent
+
+    /**
+     * A file was saved.
+     *
+     * @property file where the file is, possibly under a new name
+     */
+    public data class Completed(val file: File) : UploadEvent
+
+    /**
+     * A transfer stopped and its partial file was removed.
+     *
+     * @property fileName name the client gave the file
+     * @property reason description for logs
+     */
+    public data class Failed(val fileName: String, val reason: String) :
+        UploadEvent
+}
