@@ -13,13 +13,27 @@ Requires Android 7.0 (API 24) or later.
 
 ## Setup
 
-The library is the `uploadserver` module:
+Add JitPack to `settings.gradle.kts`:
+
+```kotlin
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven("https://jitpack.io")
+    }
+}
+```
+
+Then add the library:
 
 ```kotlin
 dependencies {
-    implementation(project(":uploadserver"))
-    // Only if you want QR codes; it adds ZXing.
-    implementation(project(":uploadserver-qr"))
+    val version = "0.1.0"
+    val group = "com.github.JimmyHodgson.UploadServer"
+    implementation("$group:uploadserver:$version")
+    // Only if you want QR codes.
+    implementation("$group:uploadserver-qr:$version")
 }
 ```
 
