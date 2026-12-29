@@ -15,24 +15,44 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import java.io.File
 
+/** Permission needed to accept local connections. */
 private const val LOCAL_NETWORK_PERMISSION =
     "android.permission.ACCESS_LOCAL_NETWORK"
+
+/** First Android version that has the permission. */
 private const val PERMISSION_API = 37
+
+/** Size of the status text. */
 private const val TEXT_SIZE_SP = 24f
 
+/** One server per process, so a new activity cannot clash with an old. */
 private var sharedServer: UploadServer? = null
 
+/**
+ * Sample screen that receives uploads while it is visible and shows where to
+ * send them.
+ */
 class MainActivity : Activity() {
+    /** Runs work on the main thread. */
     private val scope = MainScope()
+
+    /** The shared upload server. */
     private val server by lazy {
         sharedServer ?: UploadServer(
             UploadConfig(File(applicationContext.filesDir, "uploads"))
         ).also { sharedServer = it }
     }
+
+    /** Shows the session and the last event. */
     private lateinit var status: TextView
+
+    /** Collects upload events. */
     private lateinit var eventJob: Job
+
+    /** How to reach the server. */
     private var sessionText = ""
 
+    /** Builds the screen, asks for permission and listens for events. */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         status = TextView(this).apply {
@@ -45,15 +65,20 @@ class MainActivity : Activity() {
         }
         eventJob = scope.launch {
             server.events.collect {
-                status.text = getString(
-                    R.string.status_with_event,
-                    sessionText,
+                status.text = if (it == UploadEvent.IdleStopped) {
                     describe(it)
-                )
+                } else {
+                    getString(
+                        R.string.status_with_event,
+                        sessionText,
+                        describe(it)
+                    )
+                }
             }
         }
     }
 
+    /** Starts the server. */
     override fun onStart() {
         super.onStart()
         scope.launch {
@@ -62,16 +87,22 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Stops the server. */
     override fun onStop() {
         scope.launch { server.stop() }
         super.onStop()
     }
 
+    /** Stops listening for events. */
     override fun onDestroy() {
         eventJob.cancel()
         super.onDestroy()
     }
 
+    /**
+     * @param event something that happened to an upload
+     * @return the text to show for it
+     */
     private fun describe(event: UploadEvent): String = when (event) {
         is UploadEvent.Progress -> getString(
             R.string.upload_progress,
@@ -84,8 +115,15 @@ class MainActivity : Activity() {
 
         is UploadEvent.Failed ->
             getString(R.string.upload_failed, event.fileName, event.reason)
+
+        UploadEvent.IdleStopped -> getString(R.string.server_stopped)
     }
 
+    /**
+     * Starts the server.
+     *
+     * @return the text to show, either how to connect or why it failed
+     */
     private suspend fun startServer(): String =
         try {
             val session = server.start()

@@ -33,6 +33,9 @@ private const val CURVE = "secp256r1"
 /** Certificate lifetime, within the limit browsers accept. */
 private const val VALIDITY_DAYS = 800L
 
+/** A certificate with less time left than this is replaced. */
+private const val RENEWAL_MARGIN_DAYS = 30L
+
 /**
  * What the server needs to use TLS.
  *
@@ -50,7 +53,7 @@ internal class TlsIdentity(val sslContext: SSLContext, val fingerprint: String)
  */
 internal fun loadTlsIdentity(): TlsIdentity {
     val keyStore = KeyStore.getInstance(KEY_STORE).apply { load(null) }
-    if (!keyStore.containsAlias(KEY_ALIAS)) generateKey()
+    if (keyStore.needsNewKey()) generateKey()
 
     val key = keyStore.getKey(KEY_ALIAS, null) as PrivateKey
     val certificate = keyStore.getCertificate(KEY_ALIAS) as X509Certificate
@@ -97,6 +100,14 @@ private class SingleKeyManager(
     private val key: PrivateKey,
     private val certificate: X509Certificate
 ) : X509ExtendedKeyManager() {
+    /**
+     * Picks the server key if the client accepts its type.
+     *
+     * @param keyType key algorithm the handshake asks for
+     * @param issuers accepted issuers, ignored
+     * @param socket connection being set up, ignored
+     * @return the key alias, or `null` if [keyType] is not elliptic curve
+     */
     override fun chooseServerAlias(
         keyType: String?,
         issuers: Array<out Principal>?,
@@ -105,24 +116,62 @@ private class SingleKeyManager(
         keyType?.startsWith(KeyProperties.KEY_ALGORITHM_EC) == true
     }
 
+    /**
+     * @param keyType key algorithm, ignored
+     * @param issuers accepted issuers, ignored
+     * @return the alias of the only server key
+     */
     override fun getServerAliases(
         keyType: String?,
         issuers: Array<out Principal>?
     ): Array<String> = arrayOf(KEY_ALIAS)
 
+    /**
+     * @param alias key alias, ignored
+     * @return the self-signed certificate on its own
+     */
     override fun getCertificateChain(alias: String?): Array<X509Certificate> =
         arrayOf(certificate)
 
+    /**
+     * @param alias key alias, ignored
+     * @return the server key
+     */
     override fun getPrivateKey(alias: String?): PrivateKey = key
 
+    /**
+     * @param keyType key algorithm, ignored
+     * @param issuers accepted issuers, ignored
+     * @return always `null`, as this is only used by a server
+     */
     override fun getClientAliases(
         keyType: String?,
         issuers: Array<out Principal>?
     ): Array<String>? = null
 
+    /**
+     * @param keyType key algorithms, ignored
+     * @param issuers accepted issuers, ignored
+     * @param socket connection being set up, ignored
+     * @return always `null`, as this is only used by a server
+     */
     override fun chooseClientAlias(
         keyType: Array<out String>?,
         issuers: Array<out Principal>?,
         socket: Socket?
     ): String? = null
+}
+
+/**
+ * @param notAfter when the certificate expires
+ * @param now the current time
+ * @return whether it is expired or about to be
+ */
+internal fun needsRenewal(notAfter: Date, now: Date): Boolean =
+    notAfter.time - now.time < TimeUnit.DAYS.toMillis(RENEWAL_MARGIN_DAYS)
+
+/** @return whether the server key is missing or due for renewal */
+private fun KeyStore.needsNewKey(): Boolean {
+    val certificate = getCertificate(KEY_ALIAS) as X509Certificate?
+    return certificate == null || needsRenewal(certificate.notAfter, Date())
 }

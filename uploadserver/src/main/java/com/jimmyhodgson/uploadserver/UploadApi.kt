@@ -1,6 +1,8 @@
 package com.jimmyhodgson.uploadserver
 
 import java.io.File
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * How uploads are received.
@@ -10,17 +12,23 @@ import java.io.File
  * @property maxFileBytes largest accepted file, or `null` for no limit
  * @property allowedExtensions accepted extensions without dots, or `null`
  * to accept any file
+ * @property idleTimeout the server stops after this long without an accepted
+ * PIN or upload, or `null` to never stop
  */
 public data class UploadConfig(
     val destination: File,
     val port: Int = DEFAULT_PORT,
     val maxFileBytes: Long? = null,
-    val allowedExtensions: Set<String>? = null
+    val allowedExtensions: Set<String>? = null,
+    val idleTimeout: Duration? = DEFAULT_IDLE_TIMEOUT
 ) {
     /** Default values. */
     public companion object {
         /** Port used when none is given. */
         public const val DEFAULT_PORT: Int = 9443
+
+        /** Idle time allowed when none is given. */
+        public val DEFAULT_IDLE_TIMEOUT: Duration = 10.minutes
     }
 }
 
@@ -39,6 +47,9 @@ public data class UploadSession(
 
 /** Something that happened to an upload. */
 public sealed interface UploadEvent {
+    /** The server stopped itself because it was idle. */
+    public data object IdleStopped : UploadEvent
+
     /**
      * Part of a file has arrived.
      *

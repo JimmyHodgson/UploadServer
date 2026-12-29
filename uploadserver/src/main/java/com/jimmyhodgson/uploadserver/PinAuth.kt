@@ -39,9 +39,12 @@ internal class PinAuth(random: SecureRandom = SecureRandom()) {
         .toString()
         .padStart(PIN_LENGTH, '0')
 
+    /** Secret given to clients that know the PIN. */
     private val token = ByteArray(TOKEN_BYTES)
         .also(random::nextBytes)
         .joinToString("") { "%02x".format(Locale.ROOT, it) }
+
+    /** Wrong guesses so far. */
     private var failures = 0
 
     /**
@@ -64,6 +67,13 @@ internal class PinAuth(random: SecureRandom = SecureRandom()) {
     fun isValid(candidate: String?): Boolean =
         candidate != null && matches(candidate, token)
 
+    /**
+     * Compares two secrets without stopping at the first difference.
+     *
+     * @param first one value
+     * @param second the other value
+     * @return whether they are equal
+     */
     private fun matches(first: String, second: String): Boolean =
         MessageDigest.isEqual(first.toByteArray(), second.toByteArray())
 }

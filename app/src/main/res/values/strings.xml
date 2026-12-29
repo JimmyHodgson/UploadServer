@@ -7,4 +7,5 @@
     <string name="upload_done">Received %1$s</string>
     <string name="upload_failed">%1$s failed: %2$s</string>
     <string name="status_with_event">%1$s\n\n%2$s</string>
+    <string name="server_stopped">Upload screen timed out. Reopen it to try again.</string>
 </resources>

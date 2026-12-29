@@ -44,9 +44,16 @@ internal class HttpServer(
     private val requestedPort: Int = 0,
     private val handler: RequestHandler
 ) : Closeable {
+    /** Threads that serve connections. */
     private val workers = Executors.newFixedThreadPool(MAX_CONNECTIONS)
+
+    /** Connections being served. */
     private val clients = ConcurrentHashMap.newKeySet<Socket>()
+
+    /** Listening socket, set by [start]. */
     private var serverSocket: ServerSocket? = null
+
+    /** Thread that accepts connections. */
     private var acceptThread: Thread? = null
 
     /** Port being listened on. Only available after [start]. */
@@ -78,6 +85,11 @@ internal class HttpServer(
         acceptThread?.join()
     }
 
+    /**
+     * Accepts connections until the listening socket is closed.
+     *
+     * @param server the listening socket
+     */
     private fun acceptConnections(server: ServerSocket) {
         try {
             while (!server.isClosed) {
@@ -89,6 +101,13 @@ internal class HttpServer(
         }
     }
 
+    /**
+     * Hands a connection to a worker. It is closed at once if the server is
+     * closing or already serving [MAX_CONNECTIONS].
+     *
+     * @param server the listening socket
+     * @param client the accepted connection
+     */
     @Synchronized
     private fun dispatch(server: ServerSocket, client: Socket) {
         if (server.isClosed || clients.size >= MAX_CONNECTIONS) {
@@ -105,6 +124,11 @@ internal class HttpServer(
         }
     }
 
+    /**
+     * Serves one connection, then closes it. Failures go to [onError].
+     *
+     * @param client the accepted connection
+     */
     private fun serve(client: Socket) {
         try {
             client.use(::exchange)
@@ -113,6 +137,12 @@ internal class HttpServer(
         }
     }
 
+    /**
+     * Reads one request and writes its response.
+     *
+     * @param client the accepted connection
+     * @throws IOException if the connection or the handler fails
+     */
     private fun exchange(client: Socket) {
         client.soTimeout = READ_TIMEOUT_MILLIS
         val input = client.getInputStream()
@@ -133,19 +163,9 @@ internal class HttpServer(
         response.writeTo(client.getOutputStream())
         body?.discardRest()
     }
-
-    private fun respondTo(input: InputStream): HttpResponse = try {
-        val deadline = System.nanoTime() + HEADER_TIMEOUT_NANOS
-        handler(readRequestHead(input, deadline), input)
-    } catch (e: BadRequest) {
-        onError(e)
-        HttpResponse(HttpStatus.BAD_REQUEST)
-    } catch (e: SocketTimeoutException) {
-        onError(e)
-        HttpResponse(HttpStatus.REQUEST_TIMEOUT)
-    }
 }
 
+/** Turns off every protocol that is not in [TLS_PROTOCOLS]. */
 private fun SSLServerSocket.restrictProtocols() {
     enabledProtocols = supportedProtocols
         .filter { it in TLS_PROTOCOLS }
