@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.net.ServerSocketFactory
+import javax.net.ssl.SSLServerSocket
 import kotlin.concurrent.thread
 
 /** Largest number of connections served at once. */
@@ -20,6 +21,9 @@ private const val READ_TIMEOUT_MILLIS = 15_000
 
 /** Longest time a client has to send a request head. */
 private val HEADER_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(10)
+
+/** TLS versions the server accepts. */
+private val TLS_PROTOCOLS = setOf("TLSv1.2", "TLSv1.3")
 
 /** Produces a response from a request head and its unread body. */
 internal typealias RequestHandler = (RequestHead, InputStream) -> HttpResponse
@@ -58,6 +62,7 @@ internal class HttpServer(
     fun start() {
         check(serverSocket == null) { "server already started" }
         val server = socketFactory.createServerSocket(requestedPort)
+        (server as? SSLServerSocket)?.restrictProtocols()
         serverSocket = server
         acceptThread = thread { acceptConnections(server) }
     }
@@ -121,4 +126,10 @@ internal class HttpServer(
         onError(e)
         HttpResponse(HttpStatus.REQUEST_TIMEOUT)
     }
+}
+
+private fun SSLServerSocket.restrictProtocols() {
+    enabledProtocols = supportedProtocols
+        .filter { it in TLS_PROTOCOLS }
+        .toTypedArray()
 }
