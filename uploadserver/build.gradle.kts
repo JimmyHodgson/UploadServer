@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.detekt)
     alias(libs.plugins.dokka)
+    id("maven-publish")
 }
 
 android {
@@ -24,6 +25,10 @@ android {
         warningsAsErrors = true
         disable += "GradleDependency"
     }
+
+    publishing {
+        singleVariant("release") { withSourcesJar() }
+    }
 }
 
 kotlin {
@@ -44,9 +49,28 @@ dokka {
     dokkaSourceSets.configureEach { reportUndocumented.set(true) }
 }
 
+publishing {
+    publications {
+        register<MavenPublication>("release") {
+            groupId = "com.github.JimmyHodgson.UploadServer"
+            artifactId = "uploadserver"
+            version = providers.environmentVariable("VERSION")
+                .getOrElse("0.1.0-SNAPSHOT")
+            pom {
+                licenses {
+                    license {
+                        name.set("Mozilla Public License 2.0")
+                        url.set("https://mozilla.org/MPL/2.0/")
+                    }
+                }
+            }
+            afterEvaluate { from(components["release"]) }
+        }
+    }
+}
+
 dependencies {
     api(libs.kotlinx.coroutines.android)
-    implementation(libs.androidx.junit.ktx)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
