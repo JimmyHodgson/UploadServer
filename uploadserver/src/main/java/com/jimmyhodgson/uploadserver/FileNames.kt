@@ -1,3 +1,9 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
 package com.jimmyhodgson.uploadserver
 
 import java.io.File
@@ -18,7 +24,7 @@ private const val UNSUPPORTED_CHARACTERS = "\"*:<>?|"
 internal fun sanitizeFileName(encoded: String): String? {
     val decoded = try {
         URLDecoder.decode(encoded.replace("+", "%2B"), "UTF-8")
-    } catch (ignored: IllegalArgumentException) {
+    } catch (_: IllegalArgumentException) {
         // A bad escape makes the name unusable, which null reports.
         ""
     }

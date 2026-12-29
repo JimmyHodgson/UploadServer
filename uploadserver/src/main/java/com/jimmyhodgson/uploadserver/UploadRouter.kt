@@ -1,3 +1,9 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
 package com.jimmyhodgson.uploadserver
 
 import android.annotation.SuppressLint
@@ -67,16 +73,15 @@ internal class UploadRouter(
     fun handle(head: RequestHead, body: InputStream): HttpResponse {
         val method = head.requestLine.method
         val target = head.requestLine.target
-        return when {
-            method == "GET" && target == PAGE_PATH ->
+        return when (method) {
+            "GET" if target == PAGE_PATH ->
                 HttpResponse(HttpStatus.OK, page, HTML)
 
-            method == "POST" && target == PIN_PATH -> submitPin(head, body)
-
-            method == "PUT" && target.startsWith(FILES_PATH) ->
+            "POST" if target == PIN_PATH -> submitPin(head, body)
+            "PUT" if target.startsWith(FILES_PATH) ->
                 upload(head, target.removePrefix(FILES_PATH), body)
 
-            method == "GET" && target == CSS_PATH -> HttpResponse(
+            "GET" if target == CSS_PATH -> HttpResponse(
                 HttpStatus.OK,
                 config.customCss.orEmpty().toByteArray(),
                 CSS

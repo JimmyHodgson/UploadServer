@@ -167,3 +167,7 @@ adb shell am instrument -w \
 
 `connectedDebugAndroidTest` has reported failure on a Fire TV even though
 both tests passed, so check for `OK` in the output above.
+
+## License
+
+[Mozilla Public License 2.0](LICENSE)

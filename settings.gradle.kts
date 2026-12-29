@@ -19,7 +19,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Sample"
+rootProject.name = "UploadServer"
 include(":app")
 include(":uploadserver")
 include(":uploadserver-qr")
