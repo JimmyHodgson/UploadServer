@@ -46,6 +46,7 @@ dokka {
 
 dependencies {
     api(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.junit.ktx)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)

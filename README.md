@@ -154,3 +154,16 @@ To try the sample app on an emulator, forward the port shown on screen:
 ```bash
 adb forward tcp:9443 tcp:9443
 ```
+
+To run the on-device TLS test:
+
+```bash
+./gradlew :uploadserver:assembleDebugAndroidTest
+apk=uploadserver/build/outputs/apk/androidTest/debug
+adb install -r -t "$apk/uploadserver-debug-androidTest.apk"
+adb shell am instrument -w \
+  com.jimmyhodgson.uploadserver.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+`connectedDebugAndroidTest` has reported failure on a Fire TV even though
+both tests passed, so check for `OK` in the output above.

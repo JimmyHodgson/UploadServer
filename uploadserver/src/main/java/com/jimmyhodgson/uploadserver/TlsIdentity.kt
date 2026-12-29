@@ -22,13 +22,14 @@ import javax.net.ssl.X509ExtendedKeyManager
 private const val KEY_STORE = "AndroidKeyStore"
 
 /** Name the server key is stored under. */
-private const val KEY_ALIAS = "com.jimmyhodgson.uploadserver.tls"
+internal const val KEY_ALIAS = "com.jimmyhodgson.uploadserver.tls"
 
 /** Elliptic curve of the server key. */
 private const val CURVE = "secp256r1"
 
 /** A certificate with less time left than this is replaced. */
 private const val RENEWAL_MARGIN_DAYS = 30L
+
 
 /**
  * What the server needs to use TLS.
