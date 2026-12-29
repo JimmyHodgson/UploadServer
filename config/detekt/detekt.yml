@@ -23,6 +23,9 @@ style:
     max: 2
     excludeGuardClauses: false
 
+  StringShouldBeRawString:
+    excludes: [ '**/test/**', '**/androidTest/**' ]
+
 complexity:
   StringLiteralDuplication:
     active: true

@@ -1,5 +1,6 @@
 package com.jimmyhodgson.uploadserver
 
+import android.annotation.SuppressLint
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -35,6 +36,12 @@ private const val PARTIAL_PREFIX = ".upload-"
 /** End of the name of a file still being received. */
 private const val PARTIAL_SUFFIX = ".part"
 
+/** Target of the app's own styles. */
+private const val CSS_PATH = "/custom.css"
+
+/** Content type of [CSS_PATH]. */
+private const val CSS = "text/css; charset=utf-8"
+
 /**
  * Answers the requests of the upload page.
  *
@@ -67,6 +74,12 @@ internal class UploadRouter(
 
             method == "PUT" && target.startsWith(FILES_PATH) ->
                 upload(head, target.removePrefix(FILES_PATH), body)
+
+            method == "GET" && target == CSS_PATH -> HttpResponse(
+                HttpStatus.OK,
+                config.customCss.orEmpty().toByteArray(),
+                CSS
+            )
 
             else -> HttpResponse(HttpStatus.NOT_FOUND)
         }
@@ -105,6 +118,9 @@ internal class UploadRouter(
      * @return the outcome
      * @throws IOException if receiving or saving the file fails
      */
+    // Lint suggests StorageManager, which needs API 26 and a Context. This is
+    // only an early refusal: a write that fails is still cleaned up.
+    @SuppressLint("UsableSpace")
     private fun upload(
         head: RequestHead,
         encodedName: String,

@@ -5,24 +5,81 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Upload files</title>
     <style>
-        body { font-family: sans-serif; margin: 2rem auto; max-width: 30rem;
-            padding: 0 1rem; }
-        input, button { font-size: 1.1rem; margin: .5rem 0; }
+        :root {
+            --us-accent: #3b6ef5;
+            --us-background: #f2f3f7;
+            --us-surface: #ffffff;
+            --us-text: #1c1e24;
+            --us-muted: #6b7080;
+            --us-error: #c62828;
+            --us-done: #2e7d32;
+            --us-radius: 14px;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --us-background: #121318;
+                --us-surface: #1e2027;
+                --us-text: #eceef4;
+                --us-muted: #9a9fb0;
+                --us-error: #ef9a9a;
+                --us-done: #a5d6a7;
+            }
+        }
+        * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+        body { margin: 0; padding: 1.5rem 1rem; font-family: system-ui, sans-serif;
+            background: var(--us-background); color: var(--us-text); }
+        .us-card { max-width: 28rem; margin: 0 auto; padding: 1.5rem;
+            background: var(--us-surface);
+            border-radius: var(--us-radius); }
+        .us-title { margin: 0 0 1rem; font-size: 1.5rem; text-align: center; }
+        .us-pin { width: 100%; padding: .75rem; font-size: 1.75rem;
+            text-align: center; letter-spacing: .4em; color: inherit;
+            background: transparent; border: 2px solid var(--us-muted);
+            border-radius: var(--us-radius); }
+        .us-button { width: 100%; margin-top: 1rem; padding: .9rem; border: 0;
+            font-size: 1.1rem; color: #fff; background: var(--us-accent);
+            border-radius: var(--us-radius); cursor: pointer; }
+        .us-dropzone { display: block; padding: 2.5rem 1rem; text-align: center;
+            border: 2px dashed var(--us-accent); cursor: pointer;
+            border-radius: var(--us-radius); }
+        .us-dropzone input { position: absolute; opacity: 0; width: 1px; }
+        .us-dropzone:focus-within, .us-over { border-style: solid; }
+        .us-files { list-style: none; margin: 0; padding: 0; }
+        .us-file { margin-top: 1rem; overflow-wrap: anywhere; }
+        .us-status { font-size: .9rem; color: var(--us-muted); }
+        .us-bar { height: 6px; margin-top: .25rem; overflow: hidden;
+            background: var(--us-background); border-radius: 3px; }
+        .us-bar span { display: block; width: 0; height: 100%;
+            background: var(--us-accent); }
+        .us-done .us-status { color: var(--us-done); }
+        .us-error .us-status, .us-message { color: var(--us-error); }
+        .us-message { text-align: center; }
     </style>
+    <link rel="stylesheet" href="/custom.css">
 </head>
 <body>
-<h1>Upload files</h1>
-<form id="login">
-    <input id="pin" inputmode="numeric" maxlength="6" placeholder="PIN">
-    <button>Continue</button>
-</form>
-<input id="files" type="file" multiple hidden>
-<ul id="list"></ul>
-<p id="message"></p>
+<main class="us-card">
+    <h1 class="us-title">Upload files</h1>
+    <form id="login">
+        <input id="pin" class="us-pin" inputmode="numeric" maxlength="6"
+               autocomplete="off" aria-label="PIN" placeholder="PIN" required>
+        <button class="us-button">Continue</button>
+    </form>
+    <div id="uploader" hidden>
+        <label id="drop" class="us-dropzone">
+            Tap to choose files, or drop them here
+            <input id="files" type="file" multiple>
+        </label>
+        <ul id="list" class="us-files"></ul>
+    </div>
+    <p id="message" class="us-message" role="alert"></p>
+</main>
 <script>
     const byId = (id) => document.getElementById(id);
     const errors = {
-        401: "Wrong PIN",
+        0: "Connection lost",
+        401: "Wrong PIN, or the page needs reloading",
         413: "File is too large",
         415: "File type not allowed",
         429: "Too many attempts. Reopen the upload screen.",
@@ -30,6 +87,7 @@
     };
     const describe = (status) => errors[status] || "Upload failed";
     let token = "";
+    let queue = Promise.resolve();
 
     function send(method, url, body, onProgress) {
         return new Promise((resolve) => {
@@ -42,6 +100,33 @@
         });
     }
 
+    function element(parent, tag, className) {
+        const child = parent.appendChild(document.createElement(tag));
+        child.className = className;
+        return child;
+    }
+
+    function add(file) {
+        const item = element(byId("list"), "li", "us-file");
+        element(item, "div", "us-name").textContent = file.name;
+        const status = element(item, "div", "us-status");
+        const fill = element(element(item, "div", "us-bar"), "span", "");
+        status.textContent = "Waiting";
+
+        queue = queue.then(async () => {
+            const url = "/files/" + encodeURIComponent(file.name);
+            const reply = await send("PUT", url, file, (progress) => {
+                const percent = Math.round(100 * progress.loaded / progress.total);
+                status.textContent = percent + "%";
+                fill.style.width = percent + "%";
+            });
+            const done = reply.status === 200;
+            item.classList.add(done ? "us-done" : "us-error");
+            status.textContent = done ? "Done" : describe(reply.status);
+            if (done) fill.style.width = "100%";
+        });
+    }
+
     byId("login").onsubmit = async (event) => {
         event.preventDefault();
         const reply = await send("POST", "/pin", byId("pin").value);
@@ -50,21 +135,24 @@
         if (!accepted) return;
         token = reply.responseText;
         byId("login").hidden = true;
-        byId("files").hidden = false;
+        byId("uploader").hidden = false;
     };
 
-    byId("files").onchange = async (event) => {
-        for (const file of event.target.files) {
-            const item = byId("list").appendChild(document.createElement("li"));
-            const show = (text) => { item.textContent = `${file.name}: ${text}`; };
-            show("waiting");
-            const url = "/files/" + encodeURIComponent(file.name);
-            const reply = await send("PUT", url, file, (progress) => {
-                show(Math.round(100 * progress.loaded / progress.total) + "%");
-            });
-            show(reply.status === 200 ? "done" : describe(reply.status));
-        }
+    byId("files").onchange = (event) => {
+        Array.from(event.target.files).forEach(add);
         event.target.value = "";
+    };
+
+    const drop = byId("drop");
+    drop.ondragover = (event) => {
+        event.preventDefault();
+        drop.classList.add("us-over");
+    };
+    drop.ondragleave = () => drop.classList.remove("us-over");
+    drop.ondrop = (event) => {
+        event.preventDefault();
+        drop.classList.remove("us-over");
+        Array.from(event.dataTransfer.files).forEach(add);
     };
 </script>
 </body>

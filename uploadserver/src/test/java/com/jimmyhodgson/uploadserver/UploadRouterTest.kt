@@ -86,4 +86,18 @@ class UploadRouterTest {
         }
         assertArrayEquals(emptyArray(), files())
     }
+
+    @Test
+    fun servesCustomCss() {
+        val config = UploadConfig(folder.root, customCss = "a {}")
+        val styled = UploadRouter(config, auth, ByteArray(0)) {}
+        val line = RequestLine("GET", "/custom.css", "HTTP/1.1")
+
+        val response = styled.handle(
+            RequestHead(line, null, emptyMap()),
+            BodyStream("".byteInputStream(), 0)
+        )
+
+        assertEquals("a {}", response.body.decodeToString())
+    }
 }

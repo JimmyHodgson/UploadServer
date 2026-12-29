@@ -4,10 +4,14 @@ import android.app.Activity
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import com.jimmyhodgson.uploadserver.UploadConfig
 import com.jimmyhodgson.uploadserver.UploadEvent
 import com.jimmyhodgson.uploadserver.UploadServer
+import com.jimmyhodgson.uploadserver.qr.createQrCode
 import kotlinx.coroutines.Job
 import java.io.IOException
 import java.security.GeneralSecurityException
@@ -27,6 +31,9 @@ private const val TEXT_SIZE_SP = 24f
 
 /** One server per process, so a new activity cannot clash with an old. */
 private var sharedServer: UploadServer? = null
+
+/** Width and height of the QR code. */
+private const val QR_SIZE_DP = 200
 
 /**
  * Sample screen that receives uploads while it is visible and shows where to
@@ -52,6 +59,9 @@ class MainActivity : Activity() {
     /** How to reach the server. */
     private var sessionText = ""
 
+    /** QR code of the server's URL. */
+    private lateinit var qrCode: ImageView
+
     /** Builds the screen, asks for permission and listens for events. */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,13 +69,21 @@ class MainActivity : Activity() {
             textSize = TEXT_SIZE_SP
             gravity = Gravity.CENTER
         }
-        setContentView(status)
+        qrCode = ImageView(this).apply { visibility = View.GONE }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            addView(qrCode)
+            addView(status)
+        }
+        setContentView(layout)
         if (Build.VERSION.SDK_INT >= PERMISSION_API) {
             requestPermissions(arrayOf(LOCAL_NETWORK_PERMISSION), 0)
         }
         eventJob = scope.launch {
             server.events.collect {
                 status.text = if (it == UploadEvent.IdleStopped) {
+                    qrCode.visibility = View.GONE
                     describe(it)
                 } else {
                     getString(
@@ -127,6 +145,9 @@ class MainActivity : Activity() {
     private suspend fun startServer(): String =
         try {
             val session = server.start()
+            val size = (QR_SIZE_DP * resources.displayMetrics.density).toInt()
+            qrCode.setImageBitmap(createQrCode(session.url, size))
+            qrCode.visibility = View.VISIBLE
             getString(
                 R.string.server_ready,
                 session.url,

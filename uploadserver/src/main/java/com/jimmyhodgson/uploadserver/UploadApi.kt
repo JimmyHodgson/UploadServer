@@ -14,13 +14,15 @@ import kotlin.time.Duration.Companion.minutes
  * to accept any file
  * @property idleTimeout the server stops after this long without an accepted
  * PIN or upload, or `null` to never stop
+ * @property customCss styles added to the upload page after the default ones
  */
 public data class UploadConfig(
     val destination: File,
     val port: Int = DEFAULT_PORT,
     val maxFileBytes: Long? = null,
     val allowedExtensions: Set<String>? = null,
-    val idleTimeout: Duration? = DEFAULT_IDLE_TIMEOUT
+    val idleTimeout: Duration? = DEFAULT_IDLE_TIMEOUT,
+    val customCss: String? = null
 ) {
     /** Default values. */
     public companion object {
