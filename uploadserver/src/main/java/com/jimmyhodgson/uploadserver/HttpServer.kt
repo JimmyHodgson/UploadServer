@@ -1,0 +1,124 @@
+package com.jimmyhodgson.uploadserver
+
+import java.io.Closeable
+import java.io.IOException
+import java.io.InputStream
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketTimeoutException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import javax.net.ServerSocketFactory
+import kotlin.concurrent.thread
+
+/** Largest number of connections served at once. */
+private const val MAX_CONNECTIONS = 8
+
+/** Longest wait for any single read from a client. */
+private const val READ_TIMEOUT_MILLIS = 15_000
+
+/** Longest time a client has to send a request head. */
+private val HEADER_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(10)
+
+/** Produces a response from a request head and its unread body. */
+internal typealias RequestHandler = (RequestHead, InputStream) -> HttpResponse
+
+/**
+ * A small HTTP server that serves one request per connection.
+ *
+ * An instance can be started only once.
+ *
+ * @param socketFactory creates the listening socket, plain or TLS
+ * @param onError told about every failed request or connection
+ * @param requestedPort port to listen on, or 0 to pick a free one
+ * @param handler answers each valid request
+ */
+internal class HttpServer(
+    private val socketFactory: ServerSocketFactory,
+    private val onError: (IOException) -> Unit,
+    private val requestedPort: Int = 0,
+    private val handler: RequestHandler
+) : Closeable {
+    private val workers = Executors.newFixedThreadPool(MAX_CONNECTIONS)
+    private val clients = ConcurrentHashMap.newKeySet<Socket>()
+    private var serverSocket: ServerSocket? = null
+    private var acceptThread: Thread? = null
+
+    /** Port being listened on. Only available after [start]. */
+    val port: Int
+        get() = checkNotNull(serverSocket) { "server not started" }.localPort
+
+    /**
+     * Starts listening and returns without blocking.
+     *
+     * @throws IOException if the port cannot be opened
+     */
+    @Synchronized
+    fun start() {
+        check(serverSocket == null) { "server already started" }
+        val server = socketFactory.createServerSocket(requestedPort)
+        serverSocket = server
+        acceptThread = thread { acceptConnections(server) }
+    }
+
+    /** Stops listening and drops any open connections. */
+    override fun close() {
+        synchronized(this) {
+            serverSocket?.close()
+            clients.forEach { it.close() }
+            workers.shutdown()
+        }
+        // Outside the lock, because the accept thread may be waiting for it.
+        acceptThread?.join()
+    }
+
+    private fun acceptConnections(server: ServerSocket) {
+        try {
+            while (!server.isClosed) {
+                dispatch(server, server.accept())
+            }
+        } catch (e: IOException) {
+            // Closing the socket is how the loop is normally stopped.
+            if (!server.isClosed) onError(e)
+        }
+    }
+
+    @Synchronized
+    private fun dispatch(server: ServerSocket, client: Socket) {
+        if (server.isClosed || clients.size >= MAX_CONNECTIONS) {
+            client.close()
+        } else {
+            clients.add(client)
+            workers.execute {
+                try {
+                    serve(client)
+                } finally {
+                    clients.remove(client)
+                }
+            }
+        }
+    }
+
+    private fun serve(client: Socket) {
+        try {
+            client.use {
+                it.soTimeout = READ_TIMEOUT_MILLIS
+                respondTo(it.getInputStream()).writeTo(it.getOutputStream())
+            }
+        } catch (e: IOException) {
+            onError(e)
+        }
+    }
+
+    private fun respondTo(input: InputStream): HttpResponse = try {
+        val deadline = System.nanoTime() + HEADER_TIMEOUT_NANOS
+        handler(readRequestHead(input, deadline), input)
+    } catch (e: BadRequest) {
+        onError(e)
+        HttpResponse(HttpStatus.BAD_REQUEST)
+    } catch (e: SocketTimeoutException) {
+        onError(e)
+        HttpResponse(HttpStatus.REQUEST_TIMEOUT)
+    }
+}
