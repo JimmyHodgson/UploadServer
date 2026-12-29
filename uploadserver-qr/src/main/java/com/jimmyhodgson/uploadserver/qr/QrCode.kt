@@ -12,7 +12,7 @@ private const val QUIET_ZONE_MODULES = 4
 /**
  * Draws a QR code, black on white.
  *
- * @param content text to encode, such as the server's URL
+ * @param content text to encode, such as a session's pairing URL
  * @param sizePx wanted width and height in pixels
  * @return a square bitmap holding the code
  * @throws IllegalArgumentException if [content] is empty or [sizePx] is

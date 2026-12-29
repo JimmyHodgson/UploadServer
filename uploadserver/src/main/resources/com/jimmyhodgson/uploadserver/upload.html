@@ -27,7 +27,8 @@
         }
         * { box-sizing: border-box; }
         [hidden] { display: none !important; }
-        body { margin: 0; padding: 1.5rem 1rem; font-family: system-ui, sans-serif;
+        body { margin: 0; padding: 1.5rem 1rem; font-family: system-ui,
+            sans-serif;
             background: var(--us-background); color: var(--us-text); }
         .us-card { max-width: 28rem; margin: 0 auto; padding: 1.5rem;
             background: var(--us-surface);
@@ -116,7 +117,8 @@
         queue = queue.then(async () => {
             const url = "/files/" + encodeURIComponent(file.name);
             const reply = await send("PUT", url, file, (progress) => {
-                const percent = Math.round(100 * progress.loaded / progress.total);
+                const ratio = progress.loaded / progress.total;
+                const percent = Math.round(100 * ratio);
                 status.textContent = percent + "%";
                 fill.style.width = percent + "%";
             });
@@ -127,8 +129,7 @@
         });
     }
 
-    byId("login").onsubmit = async (event) => {
-        event.preventDefault();
+    async function login() {
         const reply = await send("POST", "/pin", byId("pin").value);
         const accepted = reply.status === 200;
         byId("message").textContent = accepted ? "" : describe(reply.status);
@@ -136,7 +137,24 @@
         token = reply.responseText;
         byId("login").hidden = true;
         byId("uploader").hidden = false;
+    }
+
+    byId("login").onsubmit = (event) => {
+        event.preventDefault();
+        login();
     };
+
+    // A scanned code carries the PIN after "#", which is never sent.
+    function fillPinFromLink() {
+        const pin = new URLSearchParams(location.hash.slice(1)).get("pin");
+        if (!pin || token) return;
+        // Keep the PIN out of the address bar.
+        history.replaceState(null, "", location.pathname);
+        byId("pin").value = pin;
+    }
+
+    window.onhashchange = fillPinFromLink;
+    fillPinFromLink();
 
     byId("files").onchange = (event) => {
         Array.from(event.target.files).forEach(add);

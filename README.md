@@ -5,7 +5,7 @@ or computer on the same network. It is meant for devices where importing a
 file is awkward, such as TVs.
 
 - HTTPS with a self-signed certificate created on the device
-- A one-time PIN, shown on your screen
+- A PIN shown on your screen, or carried in a QR code
 - A built-in upload page, so nothing is installed on the sender's side
 - Files are streamed to disk, with progress events
 
@@ -18,6 +18,8 @@ The library is the `uploadserver` module:
 ```kotlin
 dependencies {
     implementation(project(":uploadserver"))
+    // Only if you want QR codes; it adds ZXing.
+    implementation(project(":uploadserver-qr"))
 }
 ```
 
@@ -35,6 +37,7 @@ scope.launch {
             is UploadEvent.Progress -> showProgress(event)
             is UploadEvent.Completed -> importFile(event.file)
             is UploadEvent.Failed -> showFailure(event)
+            UploadEvent.IdleStopped -> showStopped()
         }
     }
 }
@@ -54,18 +57,52 @@ cannot be created, and `GeneralSecurityException` if TLS cannot be set up.
 Keep one `UploadServer` for the whole process. A second instance started
 while the first is running listens on a different port.
 
+## QR code
+
+`session.pairingUrl` is the URL with the PIN attached, so scanning it fills
+in the PIN. The sender still taps Continue to sign in.
+
+```kotlin
+imageView.setImageBitmap(createQrCode(session.pairingUrl, sizePx))
+```
+
+Anyone who can see or photograph the code gets the PIN, just as with the
+printed one. To require typing it, encode `session.url` instead.
+
 ## Configuration
 
 | Property            | Default | Meaning                           |
 |---------------------|---------|-----------------------------------|
-| `destination`       | none    | Directory files are saved in      |
+| `destination`       |         | Directory files are saved in      |
 | `port`              | 9443    | Preferred port                    |
-| `maxFileBytes`      | no      | Largest accepted file             |
+| `maxFileBytes`      | none    | Largest accepted file             |
 | `allowedExtensions` | any     | Accepted extensions, without dots |
 | `idleTimeout`       | 10 min  | Stop after this long unused       |
+| `customCss`         | none    | Extra styles for the upload page  |
+
+`destination` is required. Set `idleTimeout` to `null` to never stop.
 
 If the preferred port is taken, a free one is used instead. Always show the
 URL from `UploadSession` rather than building your own.
+
+## Styling the upload page
+
+`customCss` is loaded after the built-in styles, so its rules win. The
+simplest change is to override the variables:
+
+```kotlin
+UploadConfig(
+    destination = directory,
+    customCss = ":root { --us-accent: #00897b; --us-radius: 4px; }"
+)
+```
+
+Variables: `--us-accent`, `--us-background`, `--us-surface`, `--us-text`,
+`--us-muted`, `--us-error`, `--us-done` and `--us-radius`. The page's classes
+all start with `us-`, such as `us-card`, `us-title` and `us-dropzone`.
+
+The built-in dark theme also sets the color variables. To keep separate dark
+colors, put yours inside `@media (prefers-color-scheme: dark)`.
 
 ## Permissions
 
@@ -93,20 +130,23 @@ untrusted input.
 
 ## Limitations
 
-- The certificate lasts 800 days and is replaced on a start within 30 days of
-  expiry, so browsers warn again.
+- The certificate lasts 800 days. It is replaced, and browsers warn again,
+  when the device's IP address changes or on a start within 30 days of expiry.
 - Any device on the network can lock the PIN by guessing five times. Stop and
   start the server to get a new one.
 - Only IPv4 addresses are offered.
 - The upload page is in English.
-- Not yet tested against iPhone Safari.
+- If the app is killed during an upload, a hidden `.upload-*.part` file stays
+  in `destination`.
+- If a phone can't open the page, check that the browser is allowed to
+  access the local network (seen with Firefox on Android).
 
 ## Development
 
 ```bash
-./gradlew :uploadserver:ktlintFormat
-./gradlew :uploadserver:check
-./gradlew :uploadserver:dokkaGenerate
+./gradlew :uploadserver:ktlintFormat :uploadserver-qr:ktlintFormat
+./gradlew :uploadserver:check :uploadserver-qr:check
+./gradlew :uploadserver:dokkaGenerate :uploadserver-qr:dokkaGenerate
 ```
 
 To try the sample app on an emulator, forward the port shown on screen:

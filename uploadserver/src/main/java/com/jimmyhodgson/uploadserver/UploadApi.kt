@@ -45,7 +45,15 @@ public data class UploadSession(
     val url: String,
     val pin: String,
     val certificateFingerprint: String
-)
+) {
+    /**
+     * [url] with the PIN attached, so that opening it needs no typing. Meant
+     * for a QR code. Anyone who has this link has the PIN, so do not log it.
+     * The PIN is in the fragment, which browsers do not send to the server.
+     */
+    public val pairingUrl: String
+        get() = "$url#pin=$pin"
+}
 
 /** Something that happened to an upload. */
 public sealed interface UploadEvent {

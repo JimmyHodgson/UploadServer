@@ -12,12 +12,12 @@ import com.jimmyhodgson.uploadserver.UploadConfig
 import com.jimmyhodgson.uploadserver.UploadEvent
 import com.jimmyhodgson.uploadserver.UploadServer
 import com.jimmyhodgson.uploadserver.qr.createQrCode
-import kotlinx.coroutines.Job
+import java.io.File
 import java.io.IOException
 import java.security.GeneralSecurityException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
-import java.io.File
 
 /** Permission needed to accept local connections. */
 private const val LOCAL_NETWORK_PERMISSION =
@@ -32,8 +32,14 @@ private const val TEXT_SIZE_SP = 24f
 /** One server per process, so a new activity cannot clash with an old. */
 private var sharedServer: UploadServer? = null
 
-/** Width and height of the QR code. */
-private const val QR_SIZE_DP = 200
+/** Fingerprint bytes shown on each line. */
+private const val PAIRS_PER_LINE = 16
+
+/** The QR code is this fraction of the screen height. */
+private const val QR_HEIGHT_DIVISOR = 2
+
+/** Separates the bytes of a fingerprint. */
+private const val SEPARATOR = ":"
 
 /**
  * Sample screen that receives uploads while it is visible and shows where to
@@ -142,23 +148,29 @@ class MainActivity : Activity() {
      *
      * @return the text to show, either how to connect or why it failed
      */
-    private suspend fun startServer(): String =
-        try {
-            val session = server.start()
-            val size = (QR_SIZE_DP * resources.displayMetrics.density).toInt()
-            qrCode.setImageBitmap(createQrCode(session.url, size))
-            qrCode.visibility = View.VISIBLE
-            getString(
-                R.string.server_ready,
-                session.url,
-                session.pin,
-                session.certificateFingerprint
-            )
-        } catch (e: IOException) {
-            getString(R.string.server_failed, e.message)
-        } catch (e: GeneralSecurityException) {
-            getString(R.string.server_failed, e.message)
-        }
+    private suspend fun startServer(): String = try {
+        val session = server.start()
+        val screenHeight = resources.displayMetrics.heightPixels
+        val qrSize = screenHeight / QR_HEIGHT_DIVISOR
+        val qrBitmap = createQrCode(session.pairingUrl, qrSize)
+        val fingerprint = wrapFingerprint(session.certificateFingerprint)
+        qrCode.setImageBitmap(qrBitmap)
+        qrCode.visibility = View.VISIBLE
+        getString(
+            R.string.server_ready,
+            session.url,
+            session.pin,
+            fingerprint
+        )
+    } catch (e: IOException) {
+        getString(R.string.server_failed, e.message)
+    } catch (e: GeneralSecurityException) {
+        getString(R.string.server_failed, e.message)
+    }
 }
 
-
+/** Breaks a fingerprint into lines that fit the screen. */
+private fun wrapFingerprint(fingerprint: String): String = fingerprint
+    .split(SEPARATOR)
+    .chunked(PAIRS_PER_LINE)
+    .joinToString("\n") { it.joinToString(SEPARATOR) }

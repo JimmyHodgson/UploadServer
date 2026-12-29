@@ -48,6 +48,7 @@ private const val CSS = "text/css; charset=utf-8"
  * @param config where and what to accept
  * @param auth PIN and token checks
  * @param page HTML of the upload page
+ * @param tracker told when the server is busy
  * @param onEvent told about upload activity
  */
 internal class UploadRouter(

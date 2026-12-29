@@ -2,8 +2,9 @@ package com.jimmyhodgson.uploadserver
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import java.math.BigInteger
+import java.net.InetAddress
 import java.net.Socket
+import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -16,7 +17,6 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLContext
 import javax.net.ssl.X509ExtendedKeyManager
-import javax.security.auth.x500.X500Principal
 
 /** Android's provider of keys that never leave the device. */
 private const val KEY_STORE = "AndroidKeyStore"
@@ -24,14 +24,8 @@ private const val KEY_STORE = "AndroidKeyStore"
 /** Name the server key is stored under. */
 private const val KEY_ALIAS = "com.jimmyhodgson.uploadserver.tls"
 
-/** Subject shown in the certificate. */
-private const val SUBJECT = "CN=Upload Server"
-
 /** Elliptic curve of the server key. */
 private const val CURVE = "secp256r1"
-
-/** Certificate lifetime, within the limit browsers accept. */
-private const val VALIDITY_DAYS = 800L
 
 /** A certificate with less time left than this is replaced. */
 private const val RENEWAL_MARGIN_DAYS = 30L
@@ -45,18 +39,25 @@ private const val RENEWAL_MARGIN_DAYS = 30L
 internal class TlsIdentity(val sslContext: SSLContext, val fingerprint: String)
 
 /**
- * Loads the server identity, creating the key on first use.
+ * Loads the server identity, creating the key on first use and replacing
+ * the certificate when it no longer fits.
  *
+ * @param address address clients will connect to
  * @return the identity to serve with
  * @throws java.security.GeneralSecurityException if the key store fails
  * @throws java.io.IOException if the key store cannot be loaded
  */
-internal fun loadTlsIdentity(): TlsIdentity {
+internal fun loadTlsIdentity(address: InetAddress): TlsIdentity {
     val keyStore = KeyStore.getInstance(KEY_STORE).apply { load(null) }
-    if (keyStore.needsNewKey()) generateKey()
+    if (!keyStore.containsAlias(KEY_ALIAS)) generateKey()
 
     val key = keyStore.getKey(KEY_ALIAS, null) as PrivateKey
-    val certificate = keyStore.getCertificate(KEY_ALIAS) as X509Certificate
+    var certificate = keyStore.getCertificate(KEY_ALIAS) as X509Certificate
+    if (!isUsable(certificate, address, Date())) {
+        val keys = KeyPair(certificate.publicKey, key)
+        certificate = selfSignedCertificate(keys, address, Date())
+        keyStore.setKeyEntry(KEY_ALIAS, key, null, arrayOf(certificate))
+    }
     val context = SSLContext.getInstance("TLS")
     context.init(arrayOf(SingleKeyManager(key, certificate)), null, null)
 
@@ -66,9 +67,22 @@ internal fun loadTlsIdentity(): TlsIdentity {
     return TlsIdentity(context, fingerprint)
 }
 
-/** Creates a self-signed certificate and its key in the key store. */
+/**
+ * @param certificate the stored certificate
+ * @param address address clients will connect to
+ * @param now the current time
+ * @return whether it names the address and is not close to expiry
+ */
+internal fun isUsable(
+    certificate: X509Certificate,
+    address: InetAddress,
+    now: Date
+): Boolean = !needsRenewal(certificate.notAfter, now) &&
+    certificate.subjectAlternativeNames.orEmpty()
+        .any { it[1] == address.hostAddress }
+
+/** Creates the server key in the key store. */
 private fun generateKey() {
-    val now = System.currentTimeMillis()
     val spec =
         KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_SIGN)
             .setAlgorithmParameterSpec(ECGenParameterSpec(CURVE))
@@ -77,12 +91,6 @@ private fun generateKey() {
                 KeyProperties.DIGEST_SHA256,
                 KeyProperties.DIGEST_SHA384,
                 KeyProperties.DIGEST_SHA512
-            )
-            .setCertificateSubject(X500Principal(SUBJECT))
-            .setCertificateSerialNumber(BigInteger.ONE)
-            .setCertificateNotBefore(Date(now))
-            .setCertificateNotAfter(
-                Date(now + TimeUnit.DAYS.toMillis(VALIDITY_DAYS))
             )
             .build()
     KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, KEY_STORE)
@@ -169,9 +177,3 @@ private class SingleKeyManager(
  */
 internal fun needsRenewal(notAfter: Date, now: Date): Boolean =
     notAfter.time - now.time < TimeUnit.DAYS.toMillis(RENEWAL_MARGIN_DAYS)
-
-/** @return whether the server key is missing or due for renewal */
-private fun KeyStore.needsNewKey(): Boolean {
-    val certificate = getCertificate(KEY_ALIAS) as X509Certificate?
-    return certificate == null || needsRenewal(certificate.notAfter, Date())
-}

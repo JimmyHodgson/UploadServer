@@ -3,6 +3,7 @@ package com.jimmyhodgson.uploadserver
 import android.util.Log
 import java.io.IOException
 import java.net.BindException
+import java.net.InetAddress
 import javax.net.ServerSocketFactory
 import kotlin.time.Duration
 import kotlinx.coroutines.CoroutineScope
@@ -81,8 +82,8 @@ public class UploadServer(private val config: UploadConfig) {
             if (!config.destination.isDirectory) {
                 throw IOException("cannot create upload directory")
             }
-            val identity = loadTlsIdentity()
             val host = findLocalAddress()
+            val identity = loadTlsIdentity(InetAddress.getByName(host))
             val auth = PinAuth()
             val tracker = ActivityTracker()
             val router = UploadRouter(config, auth, loadPage(), tracker) {
